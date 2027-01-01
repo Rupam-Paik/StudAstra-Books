@@ -1,0 +1,25 @@
+name: Set StudAstra Vercel AI keys
+on:
+  workflow_dispatch:
+jobs:
+  set-env:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Upsert env vars on Vercel
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+        run: |
+          PROJECT=prj_UEWstmIJt7DfeulyTN4bcCrmUKRG
+          TEAM=team_6VNhkE14MbO1ee2eP618Lm3B
+          for NAME in GROQ_API_KEY NVIDIA_API_KEY OPENROUTER_API_KEY; do
+            VAL="${!NAME}"
+            if [ -z "$VAL" ]; then echo "$NAME: secret missing"; continue; fi
+            BODY=$(jq -n --arg k "$NAME" --arg v "$VAL" '{key:$k,value:$v,type:"encrypted",target:["production","preview"]}')
+            CODE=$(curl -s -o /tmp/out.json -w '%{http_code}' -X POST \
+              "https://api.vercel.com/v10/projects/$PROJECT/env?teamId=$TEAM&upsert=true" \
+              -H "Authorization: Bearer $VERCEL_TOKEN" -H "Content-Type: application/json" -d "$BODY")
+            echo "$NAME: HTTP $CODE $(jq -r '.error.message // "ok"' /tmp/out.json)"
+          done
